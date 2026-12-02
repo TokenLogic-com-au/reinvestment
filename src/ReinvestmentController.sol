@@ -278,7 +278,7 @@ contract ReinvestmentController is
 
     for (uint256 i; i < transferSpecHashes.length; ++i) {
       bytes32 transferSpecHash = transferSpecHashes[i];
-      require($.pendingBurns[transferSpecHash], UnknownPendingBurn());
+      if (!$.pendingBurns[transferSpecHash]) continue;
       require(GATEWAY_WALLET.isTransferSpecHashUsed(transferSpecHash), BurnNotExecuted());
 
       delete $.pendingBurns[transferSpecHash];

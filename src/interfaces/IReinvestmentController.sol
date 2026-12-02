@@ -85,9 +85,6 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// @dev A burn {divest} minted for has not been settled through {settleBurns}
   error BurnsPending();
 
-  /// @dev The transfer spec hash is not a pending burn
-  error UnknownPendingBurn();
-
   /// @dev The Gateway wallet has not executed the burn of this transfer spec yet
   error BurnNotExecuted();
 
@@ -236,8 +233,10 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   function withdraw() external;
 
   /// @notice Marks burns as settled once the Gateway wallet has executed them
-  /// @dev Permissionless, as each hash is checked against the wallet. {initiateDustWithdrawal} is
-  /// blocked until every burn {divest} minted for has been settled here
+  /// @dev Permissionless, as each hash is checked against the wallet. Hashes that are not pending,
+  /// including ones already settled, are skipped, so settling one hash of a batch first cannot make
+  /// the batch revert. {initiateDustWithdrawal} is blocked until every burn {divest} minted for has
+  /// been settled here
   /// @param transferSpecHashes Hashes emitted by {Divested}
   function settleBurns(bytes32[] calldata transferSpecHashes) external;
 

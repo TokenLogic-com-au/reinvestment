@@ -56,28 +56,46 @@ contract ReinvestmentControllerSettleBurnsTest is ReinvestmentControllerTestBase
     controller.settleBurns(_list(hash));
   }
 
-  function test_settleBurns_revertsWith_UnknownPendingBurn() public {
-    vm.expectRevert(IReinvestmentController.UnknownPendingBurn.selector);
+  function test_settleBurns_skipsUnknownHashes() public {
+    vm.recordLogs();
     controller.settleBurns(_list(bytes32(uint256(1))));
-  }
 
-  function test_settleBurns_revertsWith_UnknownPendingBurn_whenSettledTwice() public {
-    bytes32 hash = _divestWithDeferredBurn(DIVESTED, 'a');
-    _burn(DIVESTED, hash);
-    controller.settleBurns(_list(hash));
-
-    vm.expectRevert(IReinvestmentController.UnknownPendingBurn.selector);
-    controller.settleBurns(_list(hash));
+    assertEq(vm.getRecordedLogs().length, 0);
   }
 
   /// @dev A hash the Gateway marked used for another depositor is not one of the controller's
-  function test_settleBurns_revertsWith_UnknownPendingBurn_forAForeignBurn() public {
+  function test_settleBurns_skipsForeignBurns() public {
     bytes32 foreign = keccak256('foreign');
     vm.prank(address(minter));
     wallet.gatewayBurn(address(usdc), address(controller), 0, 0, foreign);
 
-    vm.expectRevert(IReinvestmentController.UnknownPendingBurn.selector);
+    bytes32 hash = _divestWithDeferredBurn(DIVESTED, 'a');
+
     controller.settleBurns(_list(foreign));
+    assertEq(controller.getPendingBurnCount(), 1);
+    assertTrue(controller.isBurnPending(hash));
+  }
+
+  /// @dev Settling one hash of a batch ahead of it, as a front-runner could, leaves the rest of the
+  /// batch to settle instead of reverting it
+  function test_settleBurns_batchSurvivesAFrontRunSettlement() public {
+    bytes32 first = _divestWithDeferredBurn(DIVESTED, 'a');
+    bytes32 second = _divestWithDeferredBurn(DIVESTED, 'b');
+    _burn(DIVESTED, first);
+    _burn(DIVESTED, second);
+
+    vm.prank(alice);
+    controller.settleBurns(_list(first));
+
+    bytes32[] memory batch = new bytes32[](2);
+    batch[0] = first;
+    batch[1] = second;
+
+    vm.expectEmit(address(controller));
+    emit IReinvestmentController.BurnSettled(second);
+    controller.settleBurns(batch);
+
+    assertEq(controller.getPendingBurnCount(), 0);
   }
 
   function test_settleBurns_inAnyOrder() public {
