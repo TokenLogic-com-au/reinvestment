@@ -71,6 +71,10 @@ contract ReinvestmentControllerInitiateDustWithdrawalTest is ReinvestmentControl
 
     assertEq(hub.getAssetSwept(assetId), 0);
 
+    bytes32[] memory burns = new bytes32[](1);
+    burns[0] = _transferSpecHash(_defaultTransferSpec(INVESTED));
+    controller.settleBurns(burns);
+
     vm.expectEmit(address(controller));
     emit IReinvestmentController.DustWithdrawalInitiated(DUST);
 

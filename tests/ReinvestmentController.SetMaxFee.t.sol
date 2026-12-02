@@ -76,7 +76,11 @@ contract ReinvestmentControllerSetMaxFeeTest is ReinvestmentControllerTestBase {
     uint256 amount = 100_000e6;
 
     vm.expectEmit(address(controller));
-    emit IReinvestmentController.Divested(amount, NEW_MAX_FEE);
+    emit IReinvestmentController.Divested(
+      amount,
+      NEW_MAX_FEE,
+      _transferSpecHash(_defaultTransferSpec(amount))
+    );
 
     vm.prank(keeper);
     controller.divest(amount, _encodeAttestation(_defaultTransferSpec(amount)), hex'1234');

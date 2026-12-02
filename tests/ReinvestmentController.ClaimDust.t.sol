@@ -186,36 +186,28 @@ contract ReinvestmentControllerClaimDustTest is ReinvestmentControllerTestBase {
     controller.claimDust(alice);
   }
 
-  /// @dev {divest} lowers swept at mint while the Gateway balance only drops when Circle burns, so
-  /// a dust withdrawal queued in between overstates the dust. The burn landing first blocks the
-  /// claim, {withdraw} returns the excess to the Hub, and only `maxFee - fee` is ever paid out
-  function test_claimDust_overstatedDustBeforeBurnIsReturnedToHub() public {
+  /// @dev Finding #011: {divest} lowers swept at mint while the Gateway balance only drops when
+  /// Circle burns. No dust withdrawal can be queued in between, and once the burn is settled only
+  /// `maxFee - fee` is paid out
+  function test_claimDust_onlyUnchargedFeeIsPaidOutAfterTheBurnSettles() public {
     _divestWithDeferredBurn();
 
+    vm.expectRevert(IReinvestmentController.BurnsPending.selector);
     vm.prank(admin);
     controller.initiateDustWithdrawal();
 
-    assertEq(controller.getPendingDust(), DIVESTED + CONFIGURED_FEE);
+    vm.expectRevert(IReinvestmentController.BurnNotExecuted.selector);
+    controller.settleBurns(_divestedBurn());
 
     _burnDivested();
-    vm.roll(block.number + WITHDRAWAL_DELAY);
-
-    vm.expectRevert(IReinvestmentController.SweptNotBacked.selector);
-    vm.prank(admin);
-    controller.claimDust(alice);
-
-    vm.prank(admin);
-    controller.withdraw();
-
-    assertEq(
-      wallet.availableBalance(address(usdc), address(controller)),
-      hub.getAssetSwept(assetId) + CONFIGURED_FEE - CHARGED_FEE
-    );
+    controller.settleBurns(_divestedBurn());
 
     uint256 aliceBefore = usdc.balanceOf(alice);
 
     vm.prank(admin);
     controller.initiateDustWithdrawal();
+    assertEq(controller.getPendingDust(), CONFIGURED_FEE - CHARGED_FEE);
+
     vm.roll(block.number + WITHDRAWAL_DELAY);
     vm.prank(admin);
     controller.claimDust(alice);
@@ -250,6 +242,17 @@ contract ReinvestmentControllerClaimDustTest is ReinvestmentControllerTestBase {
 
   function _burnDivested() internal {
     vm.prank(address(minter));
-    wallet.gatewayBurn(address(usdc), address(controller), DIVESTED, CHARGED_FEE);
+    wallet.gatewayBurn(
+      address(usdc),
+      address(controller),
+      DIVESTED,
+      CHARGED_FEE,
+      _transferSpecHash(_defaultTransferSpec(DIVESTED))
+    );
+  }
+
+  function _divestedBurn() internal view returns (bytes32[] memory burns) {
+    burns = new bytes32[](1);
+    burns[0] = _transferSpecHash(_defaultTransferSpec(DIVESTED));
   }
 }

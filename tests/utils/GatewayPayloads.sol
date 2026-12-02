@@ -6,6 +6,7 @@ import {Attestation, AttestationSet} from '@circle-gateway/src/lib/Attestations.
 import {BurnIntentLib} from '@circle-gateway/src/lib/BurnIntentLib.sol';
 import {BurnIntent, BurnIntentSet} from '@circle-gateway/src/lib/BurnIntents.sol';
 import {TransferSpec, TRANSFER_SPEC_VERSION} from '@circle-gateway/src/lib/TransferSpec.sol';
+import {TransferSpecLib} from '@circle-gateway/src/lib/TransferSpecLib.sol';
 
 /// @dev Builds the Circle Gateway payloads the controller consumes. Call {_setPayloadContext}
 /// once the controller and its counterparties are deployed.
@@ -47,6 +48,10 @@ abstract contract GatewayPayloads {
         salt: keccak256(abi.encode(value, block.timestamp, block.number)),
         hookData: ''
       });
+  }
+
+  function _transferSpecHash(TransferSpec memory spec) internal pure returns (bytes32) {
+    return keccak256(TransferSpecLib.encodeTransferSpec(spec));
   }
 
   function _encodeAttestation(TransferSpec memory spec) internal view returns (bytes memory) {

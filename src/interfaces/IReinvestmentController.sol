@@ -82,6 +82,15 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// @notice Thrown when there is no Gateway balance in excess of the swept amount
   error NoDust();
 
+  /// @dev A burn {divest} minted for has not been settled through {settleBurns}
+  error BurnsPending();
+
+  /// @dev The transfer spec hash is not a pending burn
+  error UnknownPendingBurn();
+
+  /// @dev The Gateway wallet has not executed the burn of this transfer spec yet
+  error BurnNotExecuted();
+
   /// @dev No dust withdrawal is pending; the queued withdrawal, if any, is principal
   error NoDustWithdrawalInProcess();
 
@@ -110,7 +119,12 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// @dev Emitted when funds are divested
   /// @param amount The amount of funds divested
   /// @param fee The fee pre-paid by the caller to keep the Hub's swept accounting exact
-  event Divested(uint256 amount, uint256 fee);
+  /// @param transferSpecHash The hash to pass to {settleBurns} once Circle has burned
+  event Divested(uint256 amount, uint256 fee, bytes32 indexed transferSpecHash);
+
+  /// @dev Emitted when {settleBurns} confirms that Circle executed a burn
+  /// @param transferSpecHash The transfer spec hash of the burn
+  event BurnSettled(bytes32 indexed transferSpecHash);
 
   /// @dev Emitted when the minimum delay between invests is updated
   /// @param oldInvestMinDelay The old minimum delay
@@ -221,14 +235,20 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// by upgrading it
   function withdraw() external;
 
+  /// @notice Marks burns as settled once the Gateway wallet has executed them
+  /// @dev Permissionless, as each hash is checked against the wallet. {initiateDustWithdrawal} is
+  /// blocked until every burn {divest} minted for has been settled here
+  /// @param transferSpecHashes Hashes emitted by {Divested}
+  function settleBurns(bytes32[] calldata transferSpecHashes) external;
+
   /// @notice Initiates a claim on dust held on the Gateway
   /// As the contract potentially overpays fees if they are lower than max fee, a certain amount accumulates on the
   /// Gateway that can only be claimed by this function, as the other paths use the HUB.reclaim() functionality and
   /// check the accounting against that balance.
   /// @dev Sizes the withdrawal as `available - swept`, which measures surplus only once every burn
   /// has settled. {divest} lowers `swept` when it mints, while the Gateway balance drops later when
-  /// Circle burns, so in between the difference is money already owed and this queues too much.
-  /// {claimDust} refuses to pay that out, and {withdraw} returns it to the Hub
+  /// Circle burns, so this requires every burn to have been settled through {settleBurns}. A burn
+  /// that never lands keeps dust locked, while {initiateWithdrawal} still returns principal
   function initiateDustWithdrawal() external;
 
   /// @notice Completes a pending dust withdrawal and forwards it to `recipient`. The dust is
@@ -375,6 +395,15 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// which is what {claimDust} checks to tell the two paths apart
   /// @return The pending dust amount
   function getPendingDust() external view returns (uint256);
+
+  /// @notice Returns the number of burns {divest} minted for that are not yet settled
+  /// @return The pending burn count
+  function getPendingBurnCount() external view returns (uint256);
+
+  /// @notice Returns whether a burn is pending settlement
+  /// @param transferSpecHash The transfer spec hash emitted by {Divested}
+  /// @return True while the burn is pending
+  function isBurnPending(bytes32 transferSpecHash) external view returns (bool);
 
   /// @notice Returns the exposure cap (in absolute terms)
   /// @dev Can be set to zero to sunset ReinvestmentController

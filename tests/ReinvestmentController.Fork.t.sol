@@ -72,7 +72,7 @@ contract ReinvestmentControllerForkTest is ReinvestmentControllerForkBase {
     vm.expectEmit(HUB);
     emit IHub.Reclaim(assetId, address(controller), invested);
     vm.expectEmit(address(controller));
-    emit IReinvestmentController.Divested(amount, MAX_FEE);
+    emit IReinvestmentController.Divested(amount, MAX_FEE, auth.transferSpecHash);
 
     vm.prank(keeper);
     controller.divest(amount, auth.attestation, auth.attestationSignature);
@@ -101,7 +101,7 @@ contract ReinvestmentControllerForkTest is ReinvestmentControllerForkBase {
     Authorization memory auth = _authorize(amount, 'a');
 
     vm.expectEmit(address(controller));
-    emit IReinvestmentController.Divested(amount, MAX_FEE);
+    emit IReinvestmentController.Divested(amount, MAX_FEE, auth.transferSpecHash);
 
     vm.prank(keeper);
     controller.divest(amount, auth.attestation, auth.attestationSignature);

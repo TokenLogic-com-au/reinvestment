@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: LicenseRef-BUSL
+  // SPDX-License-Identifier: LicenseRef-BUSL
 pragma solidity 0.8.29;
 
 import {IERC20} from '@openzeppelin/contracts/interfaces/IERC20.sol';
@@ -72,6 +72,10 @@ contract ReinvestmentController is
     uint256 maxFee;
     /// @dev Amount queued by {initiateDustWithdrawal}, zero when the pending withdrawal is principal
     uint256 pendingDust;
+    /// @dev Transfer spec hashes {divest} minted whose burn Circle has not been seen to execute
+    mapping(bytes32 transferSpecHash => bool) pendingBurns;
+    /// @dev Number of entries in {pendingBurns}
+    uint256 pendingBurnCount;
   }
 
   /// @dev The storage slot for the ReinvestmentController storage struct.
@@ -181,9 +185,13 @@ contract ReinvestmentController is
     uint256 total = amount + fee;
     require(total <= HUB.getAssetSwept(ASSET_ID), InsufficientLiquidity());
 
-    _validateAttestation(attestationPayload, amount);
+    bytes32 transferSpecHash = _validateAttestation(attestationPayload, amount);
 
     GATEWAY_MINTER.gatewayMint(attestationPayload, signature);
+
+    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
+    $.pendingBurns[transferSpecHash] = true;
+    ++$.pendingBurnCount;
 
     if (fee > 0) {
       USDC.safeTransferFrom(msg.sender, address(this), fee);
@@ -192,7 +200,7 @@ contract ReinvestmentController is
     USDC.safeTransfer(address(HUB), total);
     HUB.reclaim(ASSET_ID, total);
 
-    emit Divested(amount, fee);
+    emit Divested(amount, fee, transferSpecHash);
   }
 
   /// @inheritdoc IReinvestmentController
@@ -230,6 +238,8 @@ contract ReinvestmentController is
   function initiateDustWithdrawal() external onlyRole(DEFAULT_ADMIN_ROLE) whenPaused {
     _requireNoPendingWithdrawal();
 
+    require(_getReinvestmentControllerStorage().pendingBurnCount == 0, BurnsPending());
+
     uint256 dust = Math.saturatingSub(_availableBalance(), HUB.getAssetSwept(ASSET_ID));
 
     require(dust > 0, NoDust());
@@ -260,6 +270,22 @@ contract ReinvestmentController is
     USDC.safeTransfer(recipient, amount);
 
     emit ClaimedDust(recipient, amount);
+  }
+
+  /// @inheritdoc IReinvestmentController
+  function settleBurns(bytes32[] calldata transferSpecHashes) external {
+    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
+
+    for (uint256 i; i < transferSpecHashes.length; ++i) {
+      bytes32 transferSpecHash = transferSpecHashes[i];
+      require($.pendingBurns[transferSpecHash], UnknownPendingBurn());
+      require(GATEWAY_WALLET.isTransferSpecHashUsed(transferSpecHash), BurnNotExecuted());
+
+      delete $.pendingBurns[transferSpecHash];
+      --$.pendingBurnCount;
+
+      emit BurnSettled(transferSpecHash);
+    }
   }
 
   /// @inheritdoc IReinvestmentController
@@ -327,6 +353,16 @@ contract ReinvestmentController is
   /// @inheritdoc IReinvestmentController
   function getPendingDust() external view returns (uint256) {
     return _getReinvestmentControllerStorage().pendingDust;
+  }
+
+  /// @inheritdoc IReinvestmentController
+  function getPendingBurnCount() external view returns (uint256) {
+    return _getReinvestmentControllerStorage().pendingBurnCount;
+  }
+
+  /// @inheritdoc IReinvestmentController
+  function isBurnPending(bytes32 transferSpecHash) external view returns (bool) {
+    return _getReinvestmentControllerStorage().pendingBurns[transferSpecHash];
   }
 
   /// @inheritdoc IReinvestmentController
@@ -478,7 +514,11 @@ contract ReinvestmentController is
   /// @dev Validates an attestation that was signed to withdraw funds
   /// @param attestationPayload Payload containing signed transfer specification
   /// @param amount Amount of token to withdraw
-  function _validateAttestation(bytes memory attestationPayload, uint256 amount) internal view {
+  /// @return The hash of the transfer spec, which the Gateway wallet marks used once it burns
+  function _validateAttestation(
+    bytes memory attestationPayload,
+    uint256 amount
+  ) internal view returns (bytes32) {
     Cursor memory cursor = AttestationLib.cursor(attestationPayload);
     require(cursor.numElements == 1, InvalidElementCount());
 
@@ -486,6 +526,7 @@ contract ReinvestmentController is
     _validateTransferSpec(address(USDC), spec);
 
     require(spec.getValue() == amount, InvalidMintAmount());
+    return spec.getHash();
   }
 
   /// @dev Validates a withdrawal (BurnIntent) prior to signing an attestation

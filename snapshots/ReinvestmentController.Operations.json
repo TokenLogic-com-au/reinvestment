@@ -1,10 +1,10 @@
 {
-  "divest: full": "141796",
-  "divest: partial": "141796",
-  "divest: with fee": "159885",
-  "initiateWithdrawal": "91601",
-  "invest: first": "172904",
-  "invest: subsequent": "115444",
-  "isValidSignature": "55427",
+  "divest: full": "198398",
+  "divest: partial": "208197",
+  "divest: with fee": "230637",
+  "initiateWithdrawal": "91690",
+  "invest: first": "172948",
+  "invest: subsequent": "115479",
+  "isValidSignature": "55523",
   "withdraw": "86062"
 }

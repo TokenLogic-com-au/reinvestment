@@ -28,7 +28,11 @@ contract ReinvestmentControllerDivestTest is ReinvestmentControllerTestBase {
     vm.expectEmit(address(hub));
     emit MockHub.Reclaim(assetId, address(controller), amount);
     vm.expectEmit(address(controller));
-    emit IReinvestmentController.Divested(amount, MAX_FEE);
+    emit IReinvestmentController.Divested(
+      amount,
+      MAX_FEE,
+      _transferSpecHash(_defaultTransferSpec(amount))
+    );
 
     vm.prank(keeper);
     controller.divest(amount, attestation, signature);
