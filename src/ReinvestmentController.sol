@@ -211,6 +211,8 @@ contract ReinvestmentController is
 
     require(amount > 0, InvalidAmount());
 
+    _clearPendingDust();
+
     GATEWAY_WALLET.initiateWithdrawal(address(USDC), amount);
 
     emit WithdrawalInitiated(amount);
@@ -222,10 +224,7 @@ contract ReinvestmentController is
 
     require(amount > 0, NoWithdrawalInProcess());
 
-    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
-    if ($.pendingDust > 0) {
-      $.pendingDust = 0;
-    }
+    _clearPendingDust();
 
     GATEWAY_WALLET.withdraw(address(USDC));
     USDC.safeTransfer(address(HUB), amount);
@@ -477,6 +476,16 @@ contract ReinvestmentController is
     uint256 oldExposureCapBps = $.exposureCapBps;
     $.exposureCapBps = newExposureCapBps;
     emit SetExposureCapBps(oldExposureCapBps, newExposureCapBps);
+  }
+
+  /// @dev Clears a dust withdrawal that is no longer the pending one, so that {claimDust} can never
+  /// pay out a principal withdrawal. Burns no longer reach a queued dust withdrawal, but a batch
+  /// debit by Circle still can
+  function _clearPendingDust() internal {
+    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
+    if ($.pendingDust > 0) {
+      $.pendingDust = 0;
+    }
   }
 
   /// @dev Forgets the pending burns the Gateway has executed, and returns what the others still

@@ -10,7 +10,7 @@ import {IReinvestmentController} from '../src/interfaces/IReinvestmentController
 
 import {ReinvestmentControllerTestBase} from './ReinvestmentController.Base.t.sol';
 
-/// @dev The scenarios of audit finding #011, with the burns {divest} accounted for
+/// @dev The scenarios of audit findings #011 and #012, with the burns {divest} accounted for
 /// tracked through the Gateway's used transfer spec hashes
 contract ReinvestmentControllerPendingBurnsTest is ReinvestmentControllerTestBase {
   uint256 internal constant INVESTED = 400_000e6;
@@ -109,6 +109,34 @@ contract ReinvestmentControllerPendingBurnsTest is ReinvestmentControllerTestBas
     assertEq(hub.getAssetSwept(assetId), 0);
   }
 
+  /// @dev A batch debit by Circle can still take a queued dust withdrawal whole. The stale
+  /// {pendingDust} survives {unpause}, but {initiateWithdrawal} clears it, so {claimDust} cannot
+  /// pay out the principal queued next
+  function test_finding012_initiateWithdrawalClearsStalePendingDust() public {
+    _donate(5e6);
+    _pause();
+
+    vm.prank(admin);
+    controller.initiateDustWithdrawal();
+    _batchDebitWithdrawing(5e6);
+    _unpause();
+    assertEq(controller.getPendingDust(), 5e6);
+
+    _pause();
+    vm.prank(admin);
+    controller.initiateWithdrawal();
+    assertEq(controller.getPendingDust(), 0);
+
+    vm.roll(block.number + WITHDRAWAL_DELAY);
+    vm.expectRevert(IReinvestmentController.NoDustWithdrawalInProcess.selector);
+    vm.prank(admin);
+    controller.claimDust(admin);
+
+    vm.prank(admin);
+    controller.withdraw();
+    assertEq(hub.getAssetSwept(assetId), 0);
+  }
+
   function test_dropPendingBurn_releasesItsReserve() public {
     bytes32 specHash = _divestWithDeferredBurn(DIVESTED);
     _pause();
@@ -187,6 +215,19 @@ contract ReinvestmentControllerPendingBurnsTest is ReinvestmentControllerTestBas
   function _burn(uint256 amount, uint256 fee, bytes32 specHash) internal {
     vm.prank(address(minter));
     wallet.gatewayBurn(address(usdc), address(controller), amount, fee, specHash);
+  }
+
+  /// @dev Stands in for a `submitBatch` debit: no burn intent, so no transfer spec hash, and it
+  /// reaches the withdrawing balance once the available one is used up
+  function _batchDebitWithdrawing(uint256 amount) internal {
+    uint256 available = wallet.availableBalance(address(usdc), address(controller));
+
+    vm.prank(address(minter));
+    wallet.gatewayBurn(address(usdc), address(controller), available + amount, 0);
+
+    usdc.approve(address(wallet), type(uint256).max);
+    usdc.mint(address(this), available);
+    wallet.depositFor(address(usdc), address(controller), available);
   }
 
   function _exitFully() internal {
