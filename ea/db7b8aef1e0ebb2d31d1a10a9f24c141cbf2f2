@@ -1,0 +1,24 @@
+tests/ReinvestmentController.PendingBurns.t.sol
+  s_acf44999055a63::t_0386702b3afb6c 112-129,132,135
+  s_acf44999055a63::t_3f51f0f32b46cc 13,130-131,133-134,136-139,220-232
+snapshots/ReinvestmentController.Operations.json
+  s_acf44999055a63::t_dc180ea172488b 5,9
+src/ReinvestmentController.sol
+  s_acf44999055a63::t_b380436da9cdd8 214-215,227,481-490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "eadb7b8aef1e0ebb2d31d1a10a9f24c141cbf2f2",
+  "prompts": {},
+  "sessions": {
+    "s_acf44999055a63": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e16479dd-6c09-4bdd-9ef4-0fe9d8f63fca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "AlbertoCentonze <11707683+AlbertoCentonze@users.noreply.github.com>"
+    }
+  }
+}
