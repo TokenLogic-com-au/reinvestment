@@ -1,0 +1,44 @@
+tests/ReinvestmentController.SettleBurns.t.sol
+  s_acf44999055a63::t_13551814251ae6 1-176
+  s_acf44999055a63::t_828b379a09f0eb 177-178
+snapshots/ReinvestmentController.Operations.json
+  s_acf44999055a63::t_949e4389835638 2-8
+src/interfaces/IGatewayWallet.sol
+  s_acf44999055a63::t_e129561a42fc49 66-71
+src/interfaces/IReinvestmentController.sol
+  s_acf44999055a63::t_b6bdf881de1200 85-93,122-127,238-243,250-251,399-407
+tests/ReinvestmentController.ClaimDust.t.sol
+  s_acf44999055a63::t_37cadd7288d538 189-192,195,199-200,203,209-210,245-256
+tests/ReinvestmentController.Divest.t.sol
+  s_acf44999055a63::t_9de257e141e815 31-35
+tests/ReinvestmentController.Fork.t.sol
+  s_acf44999055a63::t_8e55f442c599c8 75,104
+tests/ReinvestmentController.ForkTee.t.sol
+  s_acf44999055a63::t_67948d2d726403 285-287,291-292,295,300,304-305,308,310-311,313,315
+tests/ReinvestmentController.InitiateDustWithdrawal.t.sol
+  s_acf44999055a63::t_f20efce08be14a 74-77
+tests/ReinvestmentController.SetMaxFee.t.sol
+  s_acf44999055a63::t_b92eb95fc59401 79-83
+tests/mocks/MockGatewayMinter.sol
+  s_acf44999055a63::t_17d57dd7515980 54
+tests/mocks/MockGatewayWallet.sol
+  s_acf44999055a63::t_58be1b4cc78e40 6,46-47,99-101,104-110,112-121
+tests/utils/GatewayPayloads.sol
+  s_acf44999055a63::t_f64110884765d7 9,53-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc0bcee49a7dabe39cc9eb32b73179c6e63eb8e4",
+  "prompts": {},
+  "sessions": {
+    "s_acf44999055a63": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e16479dd-6c09-4bdd-9ef4-0fe9d8f63fca",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "AlbertoCentonze <11707683+AlbertoCentonze@users.noreply.github.com>"
+    }
+  }
+}
