@@ -3,6 +3,8 @@ pragma solidity 0.8.29;
 
 import {IAccessControl} from '@openzeppelin/contracts/access/IAccessControl.sol';
 import {PausableUpgradeable} from '@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol';
+import {TransferSpec} from '@circle-gateway/src/lib/TransferSpec.sol';
+import {TransferSpecLib} from '@circle-gateway/src/lib/TransferSpecLib.sol';
 
 import {IReinvestmentController} from '../src/interfaces/IReinvestmentController.sol';
 
@@ -15,6 +17,8 @@ contract ReinvestmentControllerClaimDustTest is ReinvestmentControllerTestBase {
   uint256 internal constant DIVESTED = 100_000e6;
   uint256 internal constant CONFIGURED_FEE = 1e6;
   uint256 internal constant CHARGED_FEE = 0.8e6;
+
+  bytes32 internal divestedSpecHash;
 
   function setUp() public override {
     super.setUp();
@@ -186,36 +190,27 @@ contract ReinvestmentControllerClaimDustTest is ReinvestmentControllerTestBase {
     controller.claimDust(alice);
   }
 
-  /// @dev {divest} lowers swept at mint while the Gateway balance only drops when Circle burns, so
-  /// a dust withdrawal queued in between overstates the dust. The burn landing first blocks the
-  /// claim, {withdraw} returns the excess to the Hub, and only `maxFee - fee` is ever paid out
-  function test_claimDust_overstatedDustBeforeBurnIsReturnedToHub() public {
+  /// @dev {divest} lowers swept before Circle burns, so until the burn lands the Gateway balance
+  /// above swept is owed to it. The pending burn's reserve keeps it out of the dust, and only
+  /// `maxFee - fee` is ever paid out, once the burn has landed
+  function test_claimDust_pendingBurnIsNotDust() public {
     _divestWithDeferredBurn();
 
+    assertEq(controller.getPendingBurnReserve(), DIVESTED + CONFIGURED_FEE);
+
+    vm.expectRevert(IReinvestmentController.NoDust.selector);
     vm.prank(admin);
     controller.initiateDustWithdrawal();
 
-    assertEq(controller.getPendingDust(), DIVESTED + CONFIGURED_FEE);
-
     _burnDivested();
-    vm.roll(block.number + WITHDRAWAL_DELAY);
-
-    vm.expectRevert(IReinvestmentController.SweptNotBacked.selector);
-    vm.prank(admin);
-    controller.claimDust(alice);
-
-    vm.prank(admin);
-    controller.withdraw();
-
-    assertEq(
-      wallet.availableBalance(address(usdc), address(controller)),
-      hub.getAssetSwept(assetId) + CONFIGURED_FEE - CHARGED_FEE
-    );
+    assertEq(controller.getPendingBurnReserve(), 0);
 
     uint256 aliceBefore = usdc.balanceOf(alice);
 
     vm.prank(admin);
     controller.initiateDustWithdrawal();
+    assertEq(controller.getPendingBurns().length, 0);
+
     vm.roll(block.number + WITHDRAWAL_DELAY);
     vm.prank(admin);
     controller.claimDust(alice);
@@ -239,9 +234,12 @@ contract ReinvestmentControllerClaimDustTest is ReinvestmentControllerTestBase {
     usdc.mint(address(controller), DIVESTED);
 
     usdc.mint(keeper, CONFIGURED_FEE);
+    TransferSpec memory spec = _defaultTransferSpec(DIVESTED);
+    divestedSpecHash = keccak256(TransferSpecLib.encodeTransferSpec(spec));
+
     vm.startPrank(keeper);
     usdc.approve(address(controller), CONFIGURED_FEE);
-    controller.divest(DIVESTED, _encodeAttestation(_defaultTransferSpec(DIVESTED)), hex'1234');
+    controller.divest(DIVESTED, _encodeAttestation(spec), hex'1234');
     vm.stopPrank();
 
     vm.clearMockedCalls();
@@ -250,6 +248,6 @@ contract ReinvestmentControllerClaimDustTest is ReinvestmentControllerTestBase {
 
   function _burnDivested() internal {
     vm.prank(address(minter));
-    wallet.gatewayBurn(address(usdc), address(controller), DIVESTED, CHARGED_FEE);
+    wallet.gatewayBurn(address(usdc), address(controller), DIVESTED, CHARGED_FEE, divestedSpecHash);
   }
 }

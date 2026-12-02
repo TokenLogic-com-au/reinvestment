@@ -9,6 +9,14 @@ import {IGatewayMinter} from './IGatewayMinter.sol';
 import {IGatewayWallet} from './IGatewayWallet.sol';
 
 interface IReinvestmentController is IERC1271, IAccessControl {
+  /// @dev A burn {divest} accounted for, tracked until the Gateway executes it
+  /// @param transferSpecHash The hash the Gateway marks as used when it executes the burn
+  /// @param reserve The most the burn can take from the Gateway balance, `amount + maxFee`
+  struct PendingBurn {
+    bytes32 transferSpecHash;
+    uint256 reserve;
+  }
+
   /// @dev Burn intent exceeds the invested amount
   error BurnIntentExceedsBalance();
 
@@ -91,8 +99,16 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// @dev No pending on-chain withdrawal
   error NoWithdrawalInProcess();
 
+  /// @dev No pending burn has the given transfer spec hash
+  error UnknownPendingBurn();
+
   /// @dev An existing withdrawal is already in process
   error WithdrawalInProcess();
+
+  /// @dev Emitted when the admin stops tracking a burn that can no longer land
+  /// @param transferSpecHash The hash of the dropped burn's transfer spec
+  /// @param reserve The Gateway balance the burn had reserved
+  event PendingBurnDropped(bytes32 indexed transferSpecHash, uint256 reserve);
 
   /// @dev Emitted when dust is recovered from Gateway
   /// @param recipient Address receiving the dust
@@ -225,11 +241,19 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// As the contract potentially overpays fees if they are lower than max fee, a certain amount accumulates on the
   /// Gateway that can only be claimed by this function, as the other paths use the HUB.reclaim() functionality and
   /// check the accounting against that balance.
-  /// @dev Sizes the withdrawal as `available - swept`, which measures surplus only once every burn
-  /// has settled. {divest} lowers `swept` when it mints, while the Gateway balance drops later when
-  /// Circle burns, so in between the difference is money already owed and this queues too much.
-  /// {claimDust} refuses to pay that out, and {withdraw} returns it to the Hub
+  /// @dev Sizes the withdrawal as `available - swept - reserve`, where `reserve` is what the burns
+  /// {divest} accounted for and the Gateway has not executed yet can still take. {divest} lowers
+  /// `swept` when it mints, while the Gateway balance drops only when Circle burns, so without the
+  /// reserve the withdrawal would include money the burns are owed, and a burn would take it from
+  /// the queued withdrawal. Burns that have landed are forgotten here
   function initiateDustWithdrawal() external;
+
+  /// @notice Stops tracking a burn that can no longer land, releasing its reserve as dust
+  /// @dev Only for a burn whose intent has expired, or that Circle will otherwise never execute.
+  /// Dropping a burn that can still land lets a dust withdrawal include funds it is owed, which
+  /// {claimDust} then refuses to pay out. Paused only, alongside the dust path it unblocks
+  /// @param transferSpecHash The hash of the burn's transfer spec
+  function dropPendingBurn(bytes32 transferSpecHash) external;
 
   /// @notice Completes a pending dust withdrawal and forwards it to `recipient`. The dust is
   /// not reclaimed to the Hub, as it was never counted as swept.
@@ -369,6 +393,15 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// balance on top of the amount withdrawn
   /// @return The maximum fee (in absolute terms)
   function getMaxFee() external view returns (uint256);
+
+  /// @notice Returns the burns {divest} accounted for that have not been forgotten yet, including
+  /// ones that have landed since the last {initiateDustWithdrawal}
+  /// @return The pending burns
+  function getPendingBurns() external view returns (PendingBurn[] memory);
+
+  /// @notice Returns what the burns the Gateway has not executed yet can still take from it
+  /// @return reserve The reserved Gateway balance
+  function getPendingBurnReserve() external view returns (uint256 reserve);
 
   /// @notice Returns the amount queued by {initiateDustWithdrawal} and not yet claimed
   /// @dev Zero when no withdrawal is pending, and zero while a principal withdrawal is pending,

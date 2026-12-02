@@ -51,7 +51,7 @@ contract MockGatewayMinter {
       uint256 fee = nextFee;
       nextFee = 0;
 
-      GATEWAY_WALLET.gatewayBurn(token, depositor, value, fee);
+      GATEWAY_WALLET.gatewayBurn(token, depositor, value, fee, spec.getHash());
       IERC20(token).safeTransfer(recipient, value);
 
       emit Minted(token, recipient, value);

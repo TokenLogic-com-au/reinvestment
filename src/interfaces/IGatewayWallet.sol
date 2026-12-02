@@ -63,6 +63,12 @@ interface IGatewayWallet {
   /// @return The withdrawing balance
   function withdrawingBalance(address token, address depositor) external view returns (uint256);
 
+  /// @notice Whether a transfer spec hash has been used, which the wallet marks when it executes the
+  /// burn of an intent with that transfer spec
+  /// @param transferSpecHash The `keccak256` hash of the encoded transfer spec
+  /// @return True once the burn has been executed
+  function isTransferSpecHashUsed(bytes32 transferSpecHash) external view returns (bool);
+
   /// @notice The number of blocks that must pass before an initiated withdrawal completes
   /// @return The withdrawal delay, in blocks
   function withdrawalDelay() external view returns (uint256);

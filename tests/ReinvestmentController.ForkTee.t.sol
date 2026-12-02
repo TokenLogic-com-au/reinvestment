@@ -282,46 +282,41 @@ contract ReinvestmentControllerForkTeeTest is ReinvestmentControllerForkBase {
   }
 
   /// @dev {divest} lowers `swept` on the mint while the Gateway balance only drops once Circle
-  /// burns, so a dust withdrawal queued in between sizes itself from money already owed. The claim
-  /// is blocked and {withdraw} returns it to the Hub
-  function test_initiateDustWithdrawal_pendingBurnIsBlockedAndRecovered() public {
-    bytes32 adminRole = controller.DEFAULT_ADMIN_ROLE();
-    vm.prank(admin);
-    controller.grantRole(adminRole, alice);
-
+  /// burns. The real Gateway marks the minted transfer spec hash as used when the TEE burn lands,
+  /// so the controller holds the burn's reserve out of the dust until then, and the burn never
+  /// reaches a queued withdrawal
+  function test_initiateDustWithdrawal_pendingBurnIsNotDust() public {
     uint256 invested = _investAll();
     uint256 amount = invested / 4;
     Authorization memory auth = _authorize(amount, 'a');
 
     _mint(auth, keeper);
 
+    IReinvestmentController.PendingBurn[] memory burns = controller.getPendingBurns();
+    assertEq(burns.length, 1);
+    assertEq(burns[0].transferSpecHash, auth.transferSpecHash);
+    assertEq(controller.getPendingBurnReserve(), amount + MAX_FEE);
+
     vm.prank(admin);
     controller.pause();
 
+    vm.expectRevert(IReinvestmentController.NoDust.selector);
     vm.prank(admin);
     controller.initiateDustWithdrawal();
 
-    assertEq(controller.getPendingDust(), amount + MAX_FEE);
-    assertEq(_withdrawing(), amount + MAX_FEE);
-    assertEq(_available(), _swept());
-
     _teeBurn(auth, MAX_FEE);
 
-    assertLt(_available(), _swept());
+    assertEq(controller.getPendingBurnReserve(), 0);
+    assertEq(_available(), _swept());
 
-    vm.roll(block.number + IGatewayWallet(GATEWAY_WALLET).withdrawalDelay());
-
-    vm.expectRevert(IReinvestmentController.SweptNotBacked.selector);
     vm.prank(admin);
-    controller.claimDust(alice);
-
+    controller.initiateWithdrawal();
+    vm.roll(block.number + IGatewayWallet(GATEWAY_WALLET).withdrawalDelay());
     vm.prank(admin);
     controller.withdraw();
 
-    assertEq(controller.getPendingDust(), 0);
+    assertEq(_swept(), 0);
     assertEq(_withdrawing(), 0);
-    assertEq(_swept(), _available());
-    assertEq(IERC20(USDC).balanceOf(alice), 0);
   }
 
   function test_divest_revertsWith_TransferSpecHashUsed_duplicateSubmission() public {

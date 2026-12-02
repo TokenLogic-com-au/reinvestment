@@ -72,6 +72,8 @@ contract ReinvestmentController is
     uint256 maxFee;
     /// @dev Amount queued by {initiateDustWithdrawal}, zero when the pending withdrawal is principal
     uint256 pendingDust;
+    /// @dev Burns {divest} has accounted for whose landing has not been observed yet
+    PendingBurn[] pendingBurns;
   }
 
   /// @dev The storage slot for the ReinvestmentController storage struct.
@@ -181,9 +183,15 @@ contract ReinvestmentController is
     uint256 total = amount + fee;
     require(total <= HUB.getAssetSwept(ASSET_ID), InsufficientLiquidity());
 
-    _validateAttestation(attestationPayload, amount);
+    bytes32 transferSpecHash = _validateAttestation(attestationPayload, amount);
 
     GATEWAY_MINTER.gatewayMint(attestationPayload, signature);
+
+    // Pruned here too, so that the list holds only the few burns Circle has yet to execute
+    _pruneLandedBurns();
+    _getReinvestmentControllerStorage().pendingBurns.push(
+      PendingBurn({transferSpecHash: transferSpecHash, reserve: total})
+    );
 
     if (fee > 0) {
       USDC.safeTransferFrom(msg.sender, address(this), fee);
@@ -230,7 +238,10 @@ contract ReinvestmentController is
   function initiateDustWithdrawal() external onlyRole(DEFAULT_ADMIN_ROLE) whenPaused {
     _requireNoPendingWithdrawal();
 
-    uint256 dust = Math.saturatingSub(_availableBalance(), HUB.getAssetSwept(ASSET_ID));
+    uint256 dust = Math.saturatingSub(
+      _availableBalance(),
+      HUB.getAssetSwept(ASSET_ID) + _pruneLandedBurns()
+    );
 
     require(dust > 0, NoDust());
 
@@ -272,6 +283,27 @@ contract ReinvestmentController is
     require(_withdrawingBalance() == 0, WithdrawalInProcess());
 
     _unpause();
+  }
+
+  /// @inheritdoc IReinvestmentController
+  function dropPendingBurn(
+    bytes32 transferSpecHash
+  ) external onlyRole(DEFAULT_ADMIN_ROLE) whenPaused {
+    PendingBurn[] storage pendingBurns = _getReinvestmentControllerStorage().pendingBurns;
+
+    uint256 length = pendingBurns.length;
+    for (uint256 i; i < length; ++i) {
+      if (pendingBurns[i].transferSpecHash == transferSpecHash) {
+        uint256 reserve = pendingBurns[i].reserve;
+        pendingBurns[i] = pendingBurns[length - 1];
+        pendingBurns.pop();
+
+        emit PendingBurnDropped(transferSpecHash, reserve);
+        return;
+      }
+    }
+
+    revert UnknownPendingBurn();
   }
 
   /// @inheritdoc IReinvestmentController
@@ -322,6 +354,23 @@ contract ReinvestmentController is
   /// @inheritdoc IReinvestmentController
   function getMaxFee() external view returns (uint256) {
     return _getReinvestmentControllerStorage().maxFee;
+  }
+
+  /// @inheritdoc IReinvestmentController
+  function getPendingBurns() external view returns (PendingBurn[] memory) {
+    return _getReinvestmentControllerStorage().pendingBurns;
+  }
+
+  /// @inheritdoc IReinvestmentController
+  function getPendingBurnReserve() external view returns (uint256 reserve) {
+    PendingBurn[] storage pendingBurns = _getReinvestmentControllerStorage().pendingBurns;
+
+    uint256 length = pendingBurns.length;
+    for (uint256 i; i < length; ++i) {
+      if (!GATEWAY_WALLET.isTransferSpecHashUsed(pendingBurns[i].transferSpecHash)) {
+        reserve += pendingBurns[i].reserve;
+      }
+    }
   }
 
   /// @inheritdoc IReinvestmentController
@@ -430,6 +479,26 @@ contract ReinvestmentController is
     emit SetExposureCapBps(oldExposureCapBps, newExposureCapBps);
   }
 
+  /// @dev Forgets the pending burns the Gateway has executed, and returns what the others still
+  /// reserve. A burn has landed once the Gateway marks its transfer spec hash as used, the same
+  /// hash the minter marked when {divest} minted. Each reserve is `amount + maxFee`, the most a
+  /// burn signed under the current {maxFee} can take
+  /// @return reserve The Gateway balance the burns still to land are owed
+  function _pruneLandedBurns() internal returns (uint256 reserve) {
+    PendingBurn[] storage pendingBurns = _getReinvestmentControllerStorage().pendingBurns;
+
+    uint256 i;
+    while (i < pendingBurns.length) {
+      if (GATEWAY_WALLET.isTransferSpecHashUsed(pendingBurns[i].transferSpecHash)) {
+        pendingBurns[i] = pendingBurns[pendingBurns.length - 1];
+        pendingBurns.pop();
+      } else {
+        reserve += pendingBurns[i].reserve;
+        ++i;
+      }
+    }
+  }
+
   /// @dev Refuses to stack a withdrawal on top of another. Checked before either path (dust/withdraw)
   /// sizes its amount, as a pending withdrawal leaves the available balance empty and would otherwise
   /// surface as an empty-amount error instead
@@ -478,7 +547,11 @@ contract ReinvestmentController is
   /// @dev Validates an attestation that was signed to withdraw funds
   /// @param attestationPayload Payload containing signed transfer specification
   /// @param amount Amount of token to withdraw
-  function _validateAttestation(bytes memory attestationPayload, uint256 amount) internal view {
+  /// @return The hash of the attested transfer spec, which the burn of its intent shares
+  function _validateAttestation(
+    bytes memory attestationPayload,
+    uint256 amount
+  ) internal view returns (bytes32) {
     Cursor memory cursor = AttestationLib.cursor(attestationPayload);
     require(cursor.numElements == 1, InvalidElementCount());
 
@@ -486,6 +559,8 @@ contract ReinvestmentController is
     _validateTransferSpec(address(USDC), spec);
 
     require(spec.getValue() == amount, InvalidMintAmount());
+
+    return spec.getHash();
   }
 
   /// @dev Validates a withdrawal (BurnIntent) prior to signing an attestation
