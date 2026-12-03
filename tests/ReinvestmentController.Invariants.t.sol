@@ -36,19 +36,18 @@ contract ReinvestmentControllerInvariantsTest is ReinvestmentControllerTestBase 
       pauser
     );
 
-    bytes4[] memory selectors = new bytes4[](4);
-    selectors[0] = handler.invest.selector;
-    selectors[1] = handler.divest.selector;
-    selectors[2] = handler.fullExit.selector;
-    selectors[3] = handler.supplyToHub.selector;
+    // Callable only by the handler itself, as the body {fullExit} wraps in a try/catch
+    bytes4[] memory excluded = new bytes4[](1);
+    excluded[0] = handler.executeFullExit.selector;
 
     targetContract(address(handler));
-    targetSelector(FuzzSelector({addr: address(handler), selectors: selectors}));
+    excludeSelector(FuzzSelector({addr: address(handler), selectors: excluded}));
   }
 
+  /// @dev What the burns in flight are about to take is not counted as held
   function invariant_accountedAssetsArePhysicallyHeld() public view {
     assertGe(
-      usdc.balanceOf(address(hub)) + wallet.totalBalance(address(usdc), address(controller)),
+      usdc.balanceOf(address(hub)) + _gatewayBalanceAfterBurnsInFlight(),
       hub.getAddedAssets(assetId)
     );
   }
@@ -60,9 +59,10 @@ contract ReinvestmentControllerInvariantsTest is ReinvestmentControllerTestBase 
   /// @dev Equality holds while Circle's fee matches {maxFee}, as its flat fee does today, but
   /// {divest} pre-pays {maxFee} regardless, so a lower fee would leave the difference in the
   /// Gateway. Over-funding is the safe direction; the Gateway balance falling below what the Hub
-  /// swept is what would leave assets unbacked
+  /// swept is what would leave assets unbacked. The balance is taken as it stands once the burns
+  /// in flight have landed, since {divest} lowers swept before the Gateway is debited
   function invariant_gatewayBalanceNeverFallsBelowSwept() public view {
-    assertGe(wallet.totalBalance(address(usdc), address(controller)), hub.getAssetSwept(assetId));
+    assertGe(_gatewayBalanceAfterBurnsInFlight(), hub.getAssetSwept(assetId));
   }
 
   function invariant_controllerHoldsNoTokensAtRest() public view {
@@ -71,6 +71,18 @@ contract ReinvestmentControllerInvariantsTest is ReinvestmentControllerTestBase 
 
   function invariant_sweptBalanceCanAlwaysExit() public view {
     assertEq(handler.fullExitFailures(), 0);
+  }
+
+  function invariant_pendingDustIsClearedWhenUnpaused() public view {
+    if (controller.paused()) return;
+
+    assertEq(controller.getPendingDust(), 0);
+  }
+
+  function invariant_pendingDustNeverMarksAPrincipalWithdrawal() public view {
+    if (controller.getPendingDust() == 0) return;
+
+    assertTrue(handler.queuedWithdrawalIsDust());
   }
 
   function invariant_investableAmountNeverBreachesTheCap() public view {
@@ -93,5 +105,10 @@ contract ReinvestmentControllerInvariantsTest is ReinvestmentControllerTestBase 
       hub.getAssetLiquidity(assetId) - investable,
       hub.getAddedAssets(assetId).percentMulUp(controller.getLiquidBufferBps())
     );
+  }
+
+  /// @dev The controller's Gateway balance once every burn in flight has landed charging {maxFee}
+  function _gatewayBalanceAfterBurnsInFlight() internal view returns (uint256) {
+    return wallet.totalBalance(address(usdc), address(controller)) - handler.burnsInFlightReserve();
   }
 }

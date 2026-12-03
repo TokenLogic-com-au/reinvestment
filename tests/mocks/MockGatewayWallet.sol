@@ -109,6 +109,12 @@ contract MockGatewayWallet {
     IERC20(token).safeTransfer(msg.sender, total);
   }
 
+  /// @dev A `submitBatch` credit: a positive delta lands in the available balance, funded by the
+  /// counterparty's balance in the real wallet, minted here
+  function batchCredit(address token, address depositor, uint256 value) external {
+    _availableBalances[token][depositor] += value;
+  }
+
   /// @dev Also marks the transfer spec hash as used, as the real wallet does when it burns
   function gatewayBurn(
     address token,
