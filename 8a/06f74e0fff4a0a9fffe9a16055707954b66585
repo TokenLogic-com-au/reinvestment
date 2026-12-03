@@ -1,0 +1,25 @@
+snapshots/ReinvestmentController.Operations.json
+  s_279ba30289a28a::t_618d430b4e4af0 2-5,8-9
+tests/ReinvestmentController.Invariants.t.sol
+  s_279ba30289a28a::t_baf85d9161f50d 39-41,44,47,50,62-63,65,76-87,109-113
+tests/handlers/ReinvestmentControllerHandler.sol
+  s_279ba30289a28a::t_54774bdc5fb502 8,32-47,87-114,117-138,140-144,146-147,149-150,152-156,158-218,224-227,231,236,244-245,256-337
+tests/mocks/MockGatewayWallet.sol
+  s_279ba30289a28a::t_7ad911b6099021 112-117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8a06f74e0fff4a0a9fffe9a16055707954b66585",
+  "prompts": {},
+  "sessions": {
+    "s_279ba30289a28a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad7d609b-22bb-47e7-8c29-ae0b5d34d303",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "AlbertoCentonze <11707683+AlbertoCentonze@users.noreply.github.com>"
+    }
+  }
+}
