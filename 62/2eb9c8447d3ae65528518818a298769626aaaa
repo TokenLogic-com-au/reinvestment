@@ -1,0 +1,27 @@
+README.md
+  s_279ba30289a28a::t_ae167b8db583a6 56,59-70
+snapshots/ReinvestmentController.Operations.json
+  s_279ba30289a28a::t_6fcafadfd0064a 2-9
+src/ReinvestmentController.sol
+  s_279ba30289a28a::t_48c0bc9d9430e0 385-387
+src/interfaces/IReinvestmentController.sol
+  s_279ba30289a28a::t_ddaa2792797b26 51,194
+tests/ReinvestmentController.ForkTee.t.sol
+  s_279ba30289a28a::t_bdfa61f984551c 285-287,298,300-302,306-307,315
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "622eb9c8447d3ae65528518818a298769626aaaa",
+  "prompts": {},
+  "sessions": {
+    "s_279ba30289a28a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad7d609b-22bb-47e7-8c29-ae0b5d34d303",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "AlbertoCentonze <11707683+AlbertoCentonze@users.noreply.github.com>"
+    }
+  }
+}
