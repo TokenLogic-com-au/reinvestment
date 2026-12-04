@@ -282,13 +282,9 @@ contract ReinvestmentControllerForkTeeTest is ReinvestmentControllerForkBase {
   }
 
   /// @dev {divest} lowers `swept` on the mint while the Gateway balance only drops once Circle
-  /// burns, so a dust withdrawal queued in between sizes itself from money already owed. The claim
-  /// is blocked and {withdraw} returns it to the Hub
-  function test_initiateDustWithdrawal_pendingBurnIsBlockedAndRecovered() public {
-    bytes32 adminRole = controller.DEFAULT_ADMIN_ROLE();
-    vm.prank(admin);
-    controller.grantRole(adminRole, alice);
-
+  /// burns. {initiateWithdrawal} caps at `swept`, so the amount still owed stays in the available
+  /// balance and the burn settles without touching the queued withdrawal
+  function test_initiateWithdrawal_pendingBurnSettlesOutsideTheWithdrawal() public {
     uint256 invested = _investAll();
     uint256 amount = invested / 4;
     Authorization memory auth = _authorize(amount, 'a');
@@ -299,29 +295,24 @@ contract ReinvestmentControllerForkTeeTest is ReinvestmentControllerForkBase {
     controller.pause();
 
     vm.prank(admin);
-    controller.initiateDustWithdrawal();
+    controller.initiateWithdrawal();
 
-    assertEq(controller.getPendingDust(), amount + MAX_FEE);
-    assertEq(_withdrawing(), amount + MAX_FEE);
-    assertEq(_available(), _swept());
+    uint256 queued = _withdrawing();
+    assertEq(queued, _swept());
+    assertEq(_available(), amount + MAX_FEE);
 
     _teeBurn(auth, MAX_FEE);
 
-    assertLt(_available(), _swept());
+    assertEq(_withdrawing(), queued);
+    assertEq(_available(), 0);
 
     vm.roll(block.number + IGatewayWallet(GATEWAY_WALLET).withdrawalDelay());
-
-    vm.expectRevert(IReinvestmentController.SweptNotBacked.selector);
-    vm.prank(admin);
-    controller.claimDust(alice);
 
     vm.prank(admin);
     controller.withdraw();
 
-    assertEq(controller.getPendingDust(), 0);
     assertEq(_withdrawing(), 0);
-    assertEq(_swept(), _available());
-    assertEq(IERC20(USDC).balanceOf(alice), 0);
+    assertEq(_swept(), 0);
   }
 
   function test_divest_revertsWith_TransferSpecHashUsed_duplicateSubmission() public {

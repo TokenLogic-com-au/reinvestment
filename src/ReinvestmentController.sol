@@ -70,8 +70,6 @@ contract ReinvestmentController is
     uint256 exposureCapBps;
     /// @dev Maximum fee payable to the Gateway operator on a withdrawal (in absolute terms)
     uint256 maxFee;
-    /// @dev Amount queued by {initiateDustWithdrawal}, zero when the pending withdrawal is principal
-    uint256 pendingDust;
   }
 
   /// @dev The storage slot for the ReinvestmentController storage struct.
@@ -214,52 +212,11 @@ contract ReinvestmentController is
 
     require(amount > 0, NoWithdrawalInProcess());
 
-    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
-    if ($.pendingDust > 0) {
-      $.pendingDust = 0;
-    }
-
     GATEWAY_WALLET.withdraw(address(USDC));
     USDC.safeTransfer(address(HUB), amount);
     HUB.reclaim(ASSET_ID, amount);
 
     emit WithdrawalCompleted(amount);
-  }
-
-  /// @inheritdoc IReinvestmentController
-  function initiateDustWithdrawal() external onlyRole(DEFAULT_ADMIN_ROLE) whenPaused {
-    _requireNoPendingWithdrawal();
-
-    uint256 dust = Math.saturatingSub(_availableBalance(), HUB.getAssetSwept(ASSET_ID));
-
-    require(dust > 0, NoDust());
-
-    _getReinvestmentControllerStorage().pendingDust = dust;
-
-    GATEWAY_WALLET.initiateWithdrawal(address(USDC), dust);
-
-    emit DustWithdrawalInitiated(dust);
-  }
-
-  /// @inheritdoc IReinvestmentController
-  function claimDust(address recipient) external onlyRole(DEFAULT_ADMIN_ROLE) whenPaused {
-    require(recipient != address(0), InvalidZeroAddress());
-    require(hasRole(DEFAULT_ADMIN_ROLE, recipient), InvalidRecipient());
-
-    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
-
-    require($.pendingDust > 0, NoDustWithdrawalInProcess());
-
-    uint256 amount = _withdrawingBalance();
-    $.pendingDust = 0;
-
-    GATEWAY_WALLET.withdraw(address(USDC));
-
-    require(_availableBalance() >= HUB.getAssetSwept(ASSET_ID), SweptNotBacked());
-
-    USDC.safeTransfer(recipient, amount);
-
-    emit ClaimedDust(recipient, amount);
   }
 
   /// @inheritdoc IReinvestmentController
@@ -322,11 +279,6 @@ contract ReinvestmentController is
   /// @inheritdoc IReinvestmentController
   function getMaxFee() external view returns (uint256) {
     return _getReinvestmentControllerStorage().maxFee;
-  }
-
-  /// @inheritdoc IReinvestmentController
-  function getPendingDust() external view returns (uint256) {
-    return _getReinvestmentControllerStorage().pendingDust;
   }
 
   /// @inheritdoc IReinvestmentController
@@ -430,9 +382,9 @@ contract ReinvestmentController is
     emit SetExposureCapBps(oldExposureCapBps, newExposureCapBps);
   }
 
-  /// @dev Refuses to stack a withdrawal on top of another. Checked before either path (dust/withdraw)
-  /// sizes its amount, as a pending withdrawal leaves the available balance empty and would otherwise
-  /// surface as an empty-amount error instead
+  /// @dev Refuses to stack a withdrawal on top of another. Checked before sizing the amount, as a
+  /// pending withdrawal leaves the available balance empty and would otherwise surface as an
+  /// empty-amount error instead
   function _requireNoPendingWithdrawal() internal view {
     require(_withdrawingBalance() == 0, WithdrawalInProcess());
   }
