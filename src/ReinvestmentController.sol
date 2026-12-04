@@ -222,10 +222,7 @@ contract ReinvestmentController is
 
     require(amount > 0, NoWithdrawalInProcess());
 
-    ReinvestmentControllerStorage storage $ = _getReinvestmentControllerStorage();
-    if ($.pendingDust > 0) {
-      $.pendingDust = 0;
-    }
+    _getReinvestmentControllerStorage().pendingDust = 0;
 
     GATEWAY_WALLET.withdraw(address(USDC));
     USDC.safeTransfer(address(HUB), amount);
