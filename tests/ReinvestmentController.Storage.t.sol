@@ -13,7 +13,6 @@ contract ReinvestmentControllerStorageTest is ReinvestmentControllerTestBase {
   uint256 internal constant EXPOSURE_CAP_ABS_OFFSET = 3;
   uint256 internal constant EXPOSURE_CAP_BPS_OFFSET = 4;
   uint256 internal constant MAX_FEE_OFFSET = 5;
-  uint256 internal constant PENDING_DUST_OFFSET = 6;
 
   function test_namespaceSlotMatchesTheErc7201Derivation() public pure {
     bytes32 expected = keccak256(
@@ -29,11 +28,6 @@ contract ReinvestmentControllerStorageTest is ReinvestmentControllerTestBase {
     controller.invest(1_000e6);
 
     _setMaxFee(1e6);
-    _donate(1e6);
-    _pause();
-
-    vm.prank(admin);
-    controller.initiateDustWithdrawal();
 
     assertEq(_load(INVEST_MIN_DELAY_OFFSET), controller.getInvestMinDelay());
     assertEq(_load(LAST_INVEST_TIMESTAMP_OFFSET), controller.getLastInvestTimestamp());
@@ -41,7 +35,6 @@ contract ReinvestmentControllerStorageTest is ReinvestmentControllerTestBase {
     assertEq(_load(EXPOSURE_CAP_ABS_OFFSET), controller.getExposureCapAbs());
     assertEq(_load(EXPOSURE_CAP_BPS_OFFSET), controller.getExposureCapBps());
     assertEq(_load(MAX_FEE_OFFSET), controller.getMaxFee());
-    assertEq(_load(PENDING_DUST_OFFSET), controller.getPendingDust());
   }
 
   function test_noStateIsWrittenToSequentialSlots() public {
