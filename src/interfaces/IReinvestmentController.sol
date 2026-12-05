@@ -173,7 +173,8 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// left behind. Were it ever to charge less, that lower fee would not be knowable here, since
   /// Circle may settle the burn only after issuing the attestation. {maxFee} is charged
   /// regardless, which errs toward over-funding the Hub rather than under-funding it, and
-  /// strands the difference in the Gateway
+  /// leaves the difference in the Gateway, where it accumulates as described in
+  /// {initiateWithdrawal}
   /// @param amount The amount of funds to withdraw
   /// @param attestationPayload The specification of the withdrawal
   /// @param signature The signature that validates attestation was originated by authorized entity
@@ -188,10 +189,12 @@ interface IReinvestmentController is IERC1271, IAccessControl {
   /// against the balance being moved. A burn whose mint finalized before the pause may still land
   /// during the withdrawal delay. Capping the withdrawal at `swept` leaves exactly that pending burn
   /// in the available balance, so it only reaches the withdrawing balance if Circle charges more
-  /// than {divest} pre-paid, as after lowering {maxFee} without draining first. The available balance can exceed what the Hub swept, either
-  /// through a third-party `depositFor`, which is permissionless, or through {divest} pre-paying
-  /// a fee higher than Circle charged. Neither is reclaimable, since the Hub can only take back
-  /// what it swept, so the excess is left in the Gateway, where only an upgrade can reach it
+  /// than {divest} pre-paid, as after lowering {maxFee} without draining first.
+  /// @dev The available balance can exceed what the Hub swept, either through a third-party
+  /// credit (`depositFor` is permissionless), or through {divest} pre-paying a fee higher than
+  /// Circle charged. Neither is reclaimable, since the Hub can only take back what it swept, and
+  /// no other function moves it, so the excess accumulates in the Gateway across divests and
+  /// remains there after a full exit. Only an upgrade can reach it
   function initiateWithdrawal() external;
 
   /// @notice Finalizes a pending withdrawal after required time has elapsed

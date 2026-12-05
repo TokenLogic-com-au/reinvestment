@@ -61,8 +61,14 @@ Either way the excess is USDC the Hub has never counted.
 
 The controller has no path to it. `divest` and `isValidSignature` both bound their intents
 by `swept`, and `initiateWithdrawal` caps at `swept`, so every exit only moves what the Hub
-can reclaim. The excess stays in the Gateway's available balance. It is expected to be small,
-and the implementation sits behind a proxy, so an upgrade can recover it if it ever matters.
+can reclaim. The excess stays in the Gateway's available balance.
+
+Dust therefore accumulates. Each `divest` that Circle charges less than `maxFee` adds the
+difference, each credit adds its value, and nothing on the controller ever takes it away.
+Once every burn has settled, it equals the Gateway balance (available plus withdrawing) minus
+`swept`. After a full exit `swept` is zero and the accumulated dust is all that is left. It is
+expected to be small, and the implementation sits behind a proxy, so an upgrade can recover it
+if it ever matters.
 
 Capping at `swept` also keeps burns that are still pending out of the way. `divest` lowers
 `swept` as soon as it mints, while the Gateway balance drops minutes later when Circle burns,
