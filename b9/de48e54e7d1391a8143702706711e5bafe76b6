@@ -1,0 +1,21 @@
+src/interfaces/IReinvestmentController.sol
+  s_279ba30289a28a::t_815c67b8c93c0f 176-177,192-197
+README.md
+  s_279ba30289a28a::t_815c67b8c93c0f 64-71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b9de48e54e7d1391a8143702706711e5bafe76b6",
+  "prompts": {},
+  "sessions": {
+    "s_279ba30289a28a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ad7d609b-22bb-47e7-8c29-ae0b5d34d303",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "AlbertoCentonze <11707683+AlbertoCentonze@users.noreply.github.com>"
+    }
+  }
+}
